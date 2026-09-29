@@ -259,7 +259,7 @@ export function StrategyManagementDialog({
         stages: mapStrategyStages(strategy.stages, mapSound, mapWallpaper),
         loop: {
           ...strategy.loop,
-          stages: mapStrategyStages(strategy.loop.stages || strategy.stages, mapSound, mapWallpaper),
+          stages: undefined,
         },
       }
     })

@@ -22,6 +22,7 @@ const StrategyManagementDialog = lazy(() =>
 )
 
 const MAX_STAGE_TRANSITIONS_PER_TICK = 1000
+const BACKGROUND_NOISE_LOOP_SECONDS = 30
 
 function App() {
   useEffect(() => {
@@ -533,9 +534,17 @@ function App() {
     stopBeep('shared')
   }
 
+  const ensureAudioContext = () => {
+    if (!audioContextRef.current || audioContextRef.current.state === 'closed') {
+      audioContextRef.current = new AudioContext()
+    }
+    return audioContextRef.current
+  }
+
   const resumeAudioContext = async () => {
-    if (audioContextRef.current?.state === 'suspended') {
-      await audioContextRef.current.resume()
+    const audioContext = audioContextRef.current
+    if (audioContext && audioContext.state !== 'running' && audioContext.state !== 'closed') {
+      await audioContext.resume()
     }
   }
 
@@ -555,8 +564,32 @@ function App() {
 
   recoverAudioOnFocusRef.current = () => {
     if (audioPausedRef.current) return
-    if (noiseSourceRef.current || beepSourcesRef.current.size > 0) {
-      void resumeAudioContext().catch(() => {})
+    const shouldRecoverNoise = sharedSoundKindRef.current === 'noise'
+    const activeBeeps = [...beepCategoriesRef.current.keys()]
+    const hasActiveWebAudio = shouldRecoverNoise
+      || activeBeeps.length > 0
+      || Boolean(noiseSourceRef.current)
+      || beepSourcesRef.current.size > 0
+
+    if (hasActiveWebAudio && audioContextRef.current?.state === 'closed') {
+      audioContextRef.current = null
+      noiseSourceRef.current = null
+      beepSourcesRef.current.clear()
+      isNoiseStartingRef.current = false
+      if (shouldRecoverNoise) {
+        noiseGenerationRef.current += 1
+        void playBackgroundNoise(noiseCategoryRef.current, noiseSoundLabelRef.current, noiseIntensityRef.current)
+      }
+      for (const key of activeBeeps) {
+        void playBeep(
+          key,
+          beepCategoriesRef.current.get(key) ?? 'wind',
+          beepLabelsRef.current.get(key) ?? '随机音效-风声',
+          beepIntensitiesRef.current.get(key) ?? 'strong'
+        )
+      }
+    } else if (hasActiveWebAudio) {
+      void resumeAudioContext().catch((error) => console.error('Failed to recover audio context', error))
     }
     retryActiveAudio()
   }
@@ -725,9 +758,10 @@ function App() {
     audioContext: AudioContext,
     category: SoundCategory,
     loop = true,
-    intensity: SoundIntensity = 'weak'
+    intensity: SoundIntensity = 'weak',
+    loopDurationSeconds = 6
   ) => {
-    const durationSeconds = loop ? 6 : 8 + Math.floor(Math.random() * 5)
+    const durationSeconds = loop ? loopDurationSeconds : 8 + Math.floor(Math.random() * 5)
     const sampleRate = audioContext.sampleRate
     const buffer = audioContext.createBuffer(1, sampleRate * durationSeconds, sampleRate)
     const samples = buffer.getChannelData(0)
@@ -816,7 +850,7 @@ function App() {
     return source
   }
 
-  const startBackgroundNoiseSegment = (
+  const startBackgroundNoiseLoop = (
     audioContext: AudioContext,
     category: SoundCategory,
     generation: number,
@@ -824,11 +858,13 @@ function App() {
   ) => {
     if (generation !== noiseGenerationRef.current || audioPausedRef.current) return
 
-    const source = createRandomSoundSource(audioContext, category, false, intensity)
-    source.addEventListener('ended', () => {
-      if (noiseSourceRef.current === source) noiseSourceRef.current = null
-      startBackgroundNoiseSegment(audioContext, category, generation, intensity)
-    }, { once: true })
+    const source = createRandomSoundSource(
+      audioContext,
+      category,
+      true,
+      intensity,
+      BACKGROUND_NOISE_LOOP_SECONDS
+    )
     source.start()
     noiseSourceRef.current = source
   }
@@ -848,18 +884,14 @@ function App() {
     sharedSoundKindRef.current = 'noise'
     isNoiseStartingRef.current = true
     try {
-      if (!audioContextRef.current) {
-        audioContextRef.current = new AudioContext()
-      }
-
-      const audioContext = audioContextRef.current
+      const audioContext = ensureAudioContext()
       await resumeAudioContext()
       if (generation !== noiseGenerationRef.current || audioPausedRef.current) {
         isNoiseStartingRef.current = false
         return
       }
 
-      startBackgroundNoiseSegment(audioContext, category, generation, intensity)
+      startBackgroundNoiseLoop(audioContext, category, generation, intensity)
       updateActiveSoundPlayer('shared', label)
       isNoiseStartingRef.current = false
     } catch (e) {
@@ -1004,13 +1036,11 @@ function App() {
     beepLabelsRef.current.set(key, label)
     updateActiveSoundPlayer(key, label)
     try {
-      if (!audioContextRef.current) {
-        audioContextRef.current = new AudioContext()
-      }
+      const audioContext = ensureAudioContext()
       await resumeAudioContext()
       if (generation !== beepGenerationsRef.current.get(key) || audioPausedRef.current) return
 
-      const source = createRandomSoundSource(audioContextRef.current, category, true, intensity)
+      const source = createRandomSoundSource(audioContext, category, true, intensity)
       source.addEventListener('ended', () => {
         if (beepSourcesRef.current.get(key) === source) beepSourcesRef.current.delete(key)
       }, { once: true })
