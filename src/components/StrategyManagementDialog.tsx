@@ -147,7 +147,7 @@ export function StrategyManagementDialog({
   const setOpen = onControlledOpenChange ?? setInternalOpen
   const [strategies, setStrategies] = useState<Strategy[]>(() => {
     try {
-      const storedStrategies = localStorage.getItem('cycle-order-saved-strategies')
+      const storedStrategies = localStorage.getItem((window.PracticeLink?.storagePrefix ?? '') + 'cycle-order-saved-strategies')
       return storedStrategies
         ? (JSON.parse(storedStrategies) as Strategy[]).map(migrateStrategySoundIntensity)
         : []
@@ -165,7 +165,7 @@ export function StrategyManagementDialog({
 
   useEffect(() => {
     try {
-      localStorage.setItem('cycle-order-saved-strategies', JSON.stringify(strategies))
+      localStorage.setItem((window.PracticeLink?.storagePrefix ?? '') + 'cycle-order-saved-strategies', JSON.stringify(strategies))
     } catch {
       toast.error('策略保存失败，请检查浏览器存储空间')
     }

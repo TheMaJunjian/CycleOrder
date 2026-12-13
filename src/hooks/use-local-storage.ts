@@ -1,6 +1,7 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 
 export function useLocalStorage<T>(key: string, initialValue: T): [T, Dispatch<SetStateAction<T>>] {
+  if (typeof window !== 'undefined') key = (window.PracticeLink?.storagePrefix ?? '') + key
   const [value, setValue] = useState<T>(() => {
     if (typeof window === 'undefined') return initialValue
 

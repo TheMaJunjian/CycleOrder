@@ -10,7 +10,7 @@ interface StoredAudioFile extends LocalAudioFile {
   blob: Blob
 }
 
-const DATABASE_NAME = 'cycle-order-local-audio'
+const DATABASE_NAME = (typeof window !== 'undefined' ? window.PracticeLink?.storagePrefix ?? '' : '') + 'cycle-order-local-audio'
 const DATABASE_VERSION = 1
 const STORE_NAME = 'audio-files'
 const AUDIO_REFERENCE_PREFIX = 'local-audio://'

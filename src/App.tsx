@@ -14,6 +14,8 @@ import { StageViewDialog } from '@/components/StageViewDialog'
 import { LoopSettingsDialog } from '@/components/LoopSettingsDialog'
 import { getAudioDisplayName, getAudioReferenceId, getLocalAudioBlob, isMissingAudioReference } from '@/lib/audio-storage'
 import { useLocalStorage } from '@/hooks/use-local-storage'
+import { links } from './link'
+import { Link as LinkIcon } from '@phosphor-icons/react'
 
 const StrategyManagementDialog = lazy(() =>
   import('@/components/StrategyManagementDialog').then(({ StrategyManagementDialog }) => ({
@@ -375,6 +377,7 @@ function App() {
               timerEffectCallbacksRef.current.setLoop(nextLoop)
               timerEffectCallbacksRef.current.stopAllEffects()
               toast.success('循环已完成')
+              queueMicrotask(()=>links.finish(now,stages))
               return {
                 ...prev,
                 isRunning: false,
@@ -403,6 +406,7 @@ function App() {
             }
             timerEffectCallbacksRef.current.stopAllEffects()
             toast.success('循环已完成')
+              queueMicrotask(()=>links.finish(now,stages))
             return {
               ...prev,
               isRunning: false,
@@ -1057,6 +1061,7 @@ function App() {
       return
     }
     audioPausedRef.current = false
+    links.start(stages,loop,Date.now())
     setLoop((currentLoop) => ({
       ...currentLoop,
       stages,
@@ -1076,6 +1081,7 @@ function App() {
 
   const handlePause = () => {
     const willPause = !timerState.isPaused
+    links.pause(willPause,Date.now())
     if (willPause) {
       pauseAllEffects()
     } else {
@@ -1085,6 +1091,7 @@ function App() {
   }
 
   const handleSkip = () => {
+    links.cancel()
     if (!stages) return
     stopAllEffects()
     stopAlertSound()
@@ -1100,6 +1107,7 @@ function App() {
   }
 
   const handleReset = () => {
+    links.cancel()
     stopAllEffects()
     stopAlertSound()
     prevStageIndexRef.current = ''
@@ -1479,6 +1487,10 @@ function App() {
             <h1 className="text-xl font-bold leading-tight text-foreground md:text-2xl">环序</h1>
             <p className="mt-1 text-sm text-muted-foreground">循环次序 · CycleOrder</p>
           </div>
+          {links.available&&<Button aria-label="应用联动" title="应用联动" className="ml-auto shrink-0" variant="outline" size="icon" onClick={()=>links.open({
+            stages,loop,name:appState.currentStrategyName,running:timerState.isRunning,
+            load:(next,nextLoop,nextName)=>{setStages(next);setLoop(nextLoop);setAppState(nextName);setSelectedStageIds(new Set())}
+          })}><LinkIcon size={18}/></Button>}
         </header>
 
         {timerState.isRunning && currentStage && (
